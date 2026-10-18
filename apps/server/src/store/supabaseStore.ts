@@ -86,6 +86,7 @@ export class SupabaseStore implements Store {
   async recordHand(h: HandRecord) {
     const { error } = await this.db.from('hands').insert({
       table_code: h.tableCode,
+      variant: h.mode,
       hand_no: h.handNo,
       board: h.board,
       pot: h.pot,

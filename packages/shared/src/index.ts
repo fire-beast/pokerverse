@@ -15,6 +15,41 @@ export const STAKES = {
 export type StakesId = keyof typeof STAKES;
 export const STAKES_IDS = Object.keys(STAKES) as StakesId[];
 
+export const GAME_MODES = {
+  holdem: {
+    name: "Texas Hold'em",
+    short: "Hold'em",
+    icon: '♠',
+    tagline: '2 cards, 1 board. The classic.',
+    rules: ['You get 2 hole cards.', 'Make the best 5-card hand with the 5 board cards.'],
+  },
+  pineapple: {
+    name: 'Pineapple',
+    short: 'Pineapple',
+    icon: '🍍',
+    tagline: 'Start with 5, end with 2.',
+    rules: [
+      'You get 5 hole cards.',
+      'Discard 1 right after the flop, 1 after the turn and 1 after the river.',
+      "Then it's Texas Hold'em with your last 2.",
+    ],
+  },
+  'three-lines': {
+    name: '3 Lines',
+    short: '3 Lines',
+    icon: '☰',
+    tagline: '6 cards, 3 boards, win the most lines.',
+    rules: [
+      'You get 6 hole cards. Before the flop, split them into 3 pairs: one per line.',
+      'Three boards run together: 3 flops, 3 turns, 3 rivers.',
+      "Each line plays as Hold'em on its own board. Win the most lines to take the pot; equal lines split it.",
+    ],
+  },
+} as const;
+export type GameModeId = keyof typeof GAME_MODES;
+export const GAME_MODE_IDS = Object.keys(GAME_MODES) as GameModeId[];
+export const gameModeSchema = z.enum(['holdem', 'pineapple', 'three-lines']);
+
 export const STARTING_CHIPS = 10_000;
 export const REFILL_BELOW = 500;
 export const REFILL_TO = 10_000;
@@ -47,6 +82,7 @@ export const profileInputSchema = z.object({ nickname: nicknameSchema, avatar: a
 export const codeSchema = z.string().trim().toUpperCase().regex(/^[A-Z0-9]{6}$/, 'Invalid table code');
 export const codeOnlySchema = z.object({ code: codeSchema });
 export const createTableSchema = z.object({
+  mode: gameModeSchema.default('holdem'),
   stakes: z.enum(['10/20', '50/100', '100/200']),
   maxSeats: z.number().int().min(MIN_SEATS).max(MAX_SEATS),
 });
@@ -67,6 +103,14 @@ export const actionSchema = z.object({
     z.object({ type: z.literal('allin') }),
   ]),
 });
+const cardSchema = z.string().regex(/^[2-9TJQKA][shdc]$/);
+export const decideSchema = z.object({
+  code: codeSchema,
+  handNo: z.number().int(),
+  /** Pineapple: the card to discard. 3 Lines: all 6 cards in line order. */
+  payload: z.union([cardSchema, z.array(cardSchema).max(6)]),
+});
+export const quickPlaySchema = z.object({ mode: gameModeSchema.default('holdem') });
 export const chatSchema = z.object({
   code: codeSchema,
   text: z.string().trim().min(1).max(CHAT_MAX_LEN),
@@ -97,6 +141,7 @@ export interface TableView {
   code: string;
   name: string;
   isPrivate: boolean;
+  mode: GameModeId;
   stakes: StakesId;
   sb: number;
   bb: number;
@@ -106,12 +151,15 @@ export interface TableView {
   hand: HandView | null;
   /** Countdown for the player to act (relative ms to avoid clock skew). */
   turn: { seat: number; msLeft: number; msTotal: number } | null;
+  /** Countdown for the running decision phase (discard / arrange lines). */
+  decision: { id: string; msLeft: number; msTotal: number } | null;
   nextHandInMs: number | null;
 }
 
 export interface TableSummary {
   code: string;
   name: string;
+  mode: GameModeId;
   stakes: StakesId;
   sb: number;
   bb: number;
@@ -139,13 +187,14 @@ export interface ClientToServerEvents {
   'wallet:refill': (cb: Cb<{ chips: number }>) => void;
   'lobby:subscribe': (cb: Cb<TableSummary[]>) => void;
   'lobby:unsubscribe': () => void;
-  'table:quickPlay': (cb: Cb<{ code: string }>) => void;
+  'table:quickPlay': (payload: z.input<typeof quickPlaySchema>, cb: Cb<{ code: string }>) => void;
   'table:create': (payload: z.input<typeof createTableSchema>, cb: Cb<{ code: string }>) => void;
   'table:join': (payload: { code: string }, cb: Cb<{ view: TableView; chat: ChatMessage[] }>) => void;
   /** Stop receiving updates for a table (navigating away). Seated players are treated as disconnected. */
   'table:unwatch': (payload: { code: string }) => void;
   'table:sit': (payload: z.input<typeof sitSchema>, cb: Cb) => void;
   'table:action': (payload: z.input<typeof actionSchema>, cb: Cb) => void;
+  'table:decide': (payload: z.input<typeof decideSchema>, cb: Cb) => void;
   'table:sitOut': (payload: { code: string }, cb: Cb) => void;
   'table:sitIn': (payload: { code: string }, cb: Cb) => void;
   'table:leave': (payload: { code: string }, cb: Cb) => void;
@@ -175,4 +224,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   rate_limited: 'Slow down a little',
   invalid_input: 'Invalid input',
   stale_hand: 'That hand is over',
+  bad_card: 'Pick one of your cards',
+  bad_arrangement: 'Use each of your 6 cards once',
+  no_decision_pending: 'Already locked in',
 };

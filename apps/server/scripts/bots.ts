@@ -34,8 +34,18 @@ async function bot(i: number) {
   const s = io(URL, { auth: { token }, transports: ['websocket'] });
   sockets.push(s);
   await new Promise<void>((r) => s.on('connect', () => r()));
+  const decided = new Set<string>();
   s.on('table:state', (v: TableView) => {
     const h = v.hand;
+    // Discard a random card / keep the dealt line order.
+    const key = `${h?.handNo}:${h?.decisionId}:${h?.boards[0].length}`;
+    if (h?.decisionId && h.decisionPending?.includes(v.mySeat!) && !decided.has(key)) {
+      decided.add(key);
+      const mine = h.players.find((p) => p.seat === v.mySeat)!.cards;
+      const payload = h.decisionId === 'arrange' ? mine : mine[Math.floor(Math.random() * mine.length)];
+      setTimeout(() => call(s, 'table:decide', { code, handNo: h.handNo, payload }).catch(() => {}), 800 + Math.random() * 2500);
+      return;
+    }
     if (!h?.legal || h.toAct !== v.mySeat) return;
     const l = h.legal;
     const r = Math.random();

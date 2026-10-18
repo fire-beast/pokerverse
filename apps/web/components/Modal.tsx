@@ -16,7 +16,7 @@ export function Modal(props: { open: boolean; onClose: () => void; title: string
           <motion.div
             role="dialog"
             aria-label={props.title}
-            className="glass w-full max-w-md rounded-t-3xl bg-navy-900/90 p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:rounded-3xl"
+            className="panel w-full max-w-md rounded-b-none bg-navy-900/95 p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:rounded-3xl"
             initial={{ y: 60, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 60, opacity: 0 }}

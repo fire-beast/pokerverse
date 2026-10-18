@@ -1,9 +1,9 @@
 import {
-  actionSchema, chatSchema, codeOnlySchema, createTableSchema, profileInputSchema, sitSchema,
+  actionSchema, chatSchema, codeOnlySchema, createTableSchema, decideSchema, profileInputSchema, quickPlaySchema, sitSchema,
   type Ack, type ClientToServerEvents, type Profile, type ServerToClientEvents,
 } from '@pokerverse/shared';
 import type { Server, Socket } from 'socket.io';
-import type { ZodType } from 'zod';
+import type { ZodType, ZodTypeDef } from 'zod';
 import { verifyToken } from './auth';
 import { TokenBucket } from './rateLimit';
 import type { Store } from './store';
@@ -36,7 +36,7 @@ export function registerSockets(io: IO, store: Store, tables: TableManager) {
     const chatBucket = new TokenBucket(3, 1);
 
     /** Registers a handler with rate limiting, zod validation and a uniform ack. */
-    function on<T>(event: string, schema: ZodType<T> | null, fn: (input: T) => unknown, limiter = bucket) {
+    function on<T>(event: string, schema: ZodType<T, ZodTypeDef, unknown> | null, fn: (input: T) => unknown, limiter = bucket) {
       (socket as unknown as Socket).on(event, async (...args: unknown[]) => {
         const cb = typeof args[args.length - 1] === 'function' ? (args.pop() as (r: Ack<unknown>) => void) : () => {};
         if (!limiter.take()) return cb({ ok: false, error: 'rate_limited' });
@@ -82,15 +82,15 @@ export function registerSockets(io: IO, store: Store, tables: TableManager) {
       socket.leave('lobby');
     });
 
-    on('table:quickPlay', null, async () => {
+    on('table:quickPlay', quickPlaySchema, async ({ mode }) => {
       const seated = tables.seatedAt(me().id);
       if (seated) return { code: seated };
       const profile = await store.getProfile(me().id);
-      return { code: tables.quickPlay(profile?.chips ?? 0) };
+      return { code: tables.quickPlay(profile?.chips ?? 0, mode) };
     });
 
-    on('table:create', createTableSchema, ({ stakes, maxSeats }) => {
-      return { code: tables.create({ stakes, maxSeats, isPrivate: true }).code };
+    on('table:create', createTableSchema, ({ mode, stakes, maxSeats }) => {
+      return { code: tables.create({ mode, stakes, maxSeats, isPrivate: true }).code };
     });
 
     on('table:join', codeOnlySchema, ({ code }) => {
@@ -115,6 +115,10 @@ export function registerSockets(io: IO, store: Store, tables: TableManager) {
 
     on('table:action', actionSchema, ({ code, handNo, action }) => {
       tables.get(code).handleAction(me().id, handNo, action);
+    });
+
+    on('table:decide', decideSchema, ({ code, handNo, payload }) => {
+      tables.get(code).handleDecision(me().id, handNo, payload);
     });
 
     on('table:sitOut', codeOnlySchema, ({ code }) => tables.get(code).sitOut(me().id));

@@ -5,6 +5,8 @@ import type {
   EngineEvent, EnginePlayer, HandResult, HandState, LegalActions, PhaseHook, PlayerAction, Step, Street,
 } from './state';
 import { holdem } from './variants/holdem';
+import { pineapple } from './variants/pineapple';
+import { threeLines } from './variants/threeLines';
 import type { GameVariant } from './variants/types';
 
 export class EngineError extends Error {
@@ -15,7 +17,7 @@ export class EngineError extends Error {
 
 // ---------------------------------------------------------------- variants
 
-const registry = new Map<string, GameVariant>([[holdem.id, holdem]]);
+const registry = new Map<string, GameVariant>([holdem, pineapple, threeLines].map((v) => [v.id, v]));
 
 export function registerVariant(v: GameVariant): void {
   registry.set(v.id, v);
@@ -236,10 +238,15 @@ function advanceStreet(s: HandState, events: EngineEvent[]) {
   s.streetIndex++;
   const street = variant.streets[s.streetIndex - 1];
   for (const board of s.boards) {
-    draw(s); // burn
+    if (variant.burn !== false) draw(s);
     for (let i = 0; i < street.cardsPerBoard; i++) board.push(draw(s));
   }
   events.push({ type: 'street', street: street.name, boards: s.boards.map((b) => [...b]) });
+  if (variant.phasesAt(`dealt:${street.name}`).length) return enterDecision(s, `dealt:${street.name}`, events);
+  startStreetAction(s, events);
+}
+
+function startStreetAction(s: HandState, events: EngineEvent[]) {
   s.phase = 'betting';
   // Post-flop action starts left of the button.
   proceed(s, events, s.button);
@@ -289,7 +296,11 @@ function showdown(s: HandState, events: EngineEvent[]) {
       shares[seat] = amt;
       payouts[seat] = (payouts[seat] ?? 0) + amt;
     }
-    return { amount: pot.amount, eligible: pot.eligible, winners: award.winners, shares, handName: award.handName };
+    return {
+      amount: pot.amount, eligible: pot.eligible, winners: award.winners, shares, handName: award.handName,
+      ...(award.lineWinners && { lineWinners: award.lineWinners }),
+      ...(award.points && { points: award.points }),
+    };
   });
   complete(s, events, {
     endedBy: 'showdown',
@@ -320,6 +331,7 @@ function finishDecisionPhase(s: HandState, events: EngineEvent[]) {
   }
   s.decision = null;
   if (d.hook === 'afterDeal') startPreflopAction(s, events);
+  else if (d.hook.startsWith('dealt:')) startStreetAction(s, events);
   else advanceStreet(s, events);
 }
 

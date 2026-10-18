@@ -39,6 +39,7 @@ create table public.table_seats (
 create table public.hands (
   id          uuid primary key default gen_random_uuid(),
   table_code  text not null,
+  variant     text not null default 'holdem',
   hand_no     int not null,
   board       text[] not null default '{}',
   pot         bigint not null,

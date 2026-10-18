@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import {
-  act, forceFold, nextButtonSeat, startHand, timeoutAction, toView, EngineError,
+  act, currentDecisionPhase, decide, forceFold, nextButtonSeat, startHand, timeoutAction, toView, EngineError,
   type HandState, type PlayerAction, type Step,
 } from '@pokerverse/game-engine';
 import {
   ACTION_TIMEOUT_MS, MAX_BUYIN_BB, MIN_BUYIN_BB, NEXT_HAND_DELAY_MS, RECONNECT_GRACE_MS, SHOWDOWN_EXTRA_MS, STAKES,
-  type ChatMessage, type Profile, type StakesId, type TableSummary, type TableView,
+  type ChatMessage, type GameModeId, type Profile, type StakesId, type TableSummary, type TableView,
 } from '@pokerverse/shared';
 import type { Socket } from 'socket.io';
 import type { Store } from '../store';
@@ -46,6 +46,7 @@ export interface RoomDeps {
 export interface RoomOptions {
   code: string;
   name: string;
+  mode: GameModeId;
   stakes: StakesId;
   maxSeats: number;
   isPrivate: boolean;
@@ -55,6 +56,7 @@ export interface RoomOptions {
 export class TableRoom {
   readonly code: string;
   readonly name: string;
+  readonly mode: GameModeId;
   readonly stakes: StakesId;
   readonly sb: number;
   readonly bb: number;
@@ -69,7 +71,8 @@ export class TableRoom {
   private button = -1;
   private turnTimer: NodeJS.Timeout | null = null;
   private turnDeadline = 0;
-  /** "handNo:seat" the running turn timer belongs to. */
+  private turnTotal = 0;
+  /** "handNo:seat" (or "handNo:d:hook:phase" for decisions) the running timer belongs to. */
   private turnKey = '';
   private nextHandTimer: NodeJS.Timeout | null = null;
   private nextHandAt = 0;
@@ -80,6 +83,7 @@ export class TableRoom {
   constructor(opts: RoomOptions, private deps: RoomDeps) {
     this.code = opts.code;
     this.name = opts.name;
+    this.mode = opts.mode;
     this.stakes = opts.stakes;
     this.sb = STAKES[opts.stakes].sb;
     this.bb = STAKES[opts.stakes].bb;
@@ -113,7 +117,7 @@ export class TableRoom {
 
   summary(): TableSummary {
     return {
-      code: this.code, name: this.name, stakes: this.stakes, sb: this.sb, bb: this.bb,
+      code: this.code, name: this.name, mode: this.mode, stakes: this.stakes, sb: this.sb, bb: this.bb,
       maxSeats: this.maxSeats, players: this.seatedCount,
     };
   }
@@ -127,6 +131,7 @@ export class TableRoom {
       code: this.code,
       name: this.name,
       isPrivate: this.isPrivate,
+      mode: this.mode,
       stakes: this.stakes,
       sb: this.sb,
       bb: this.bb,
@@ -141,7 +146,11 @@ export class TableRoom {
       hand: h ? toView(h, inThisHand ? mySeat : null) : null,
       turn:
         h && h.phase === 'betting' && h.toAct !== null && this.turnDeadline
-          ? { seat: h.toAct, msLeft: Math.max(0, this.turnDeadline - now), msTotal: ACTION_TIMEOUT_MS }
+          ? { seat: h.toAct, msLeft: Math.max(0, this.turnDeadline - now), msTotal: this.turnTotal }
+          : null,
+      decision:
+        h && h.phase === 'decision' && this.turnDeadline
+          ? { id: currentDecisionPhase(h)!.id, msLeft: Math.max(0, this.turnDeadline - now), msTotal: this.turnTotal }
           : null,
       nextHandInMs: this.nextHandAt ? Math.max(0, this.nextHandAt - now) : null,
     };
@@ -230,6 +239,14 @@ export class TableRoom {
     this.apply(step, true);
   }
 
+  /** Pineapple discard / 3 Lines arrangement. Doesn't restart the shared decision timer. */
+  handleDecision(userId: string, handNo: number, payload: unknown) {
+    const idx = this.seatOf(userId);
+    if (idx < 0) throw new GameError('not_seated');
+    if (!this.handActive || this.hand!.handNo !== handNo) throw new GameError('stale_hand');
+    this.apply(decide(this.hand!, idx, payload), false);
+  }
+
   sitOut(userId: string) {
     const idx = this.seatOf(userId);
     if (idx < 0) throw new GameError('not_seated');
@@ -299,7 +316,7 @@ export class TableRoom {
       this.button = nextButtonSeat(eligible, this.button);
       this.handNo++;
       const step = startHand({
-        variantId: 'holdem',
+        variantId: this.mode,
         handNo: this.handNo,
         sb: this.sb,
         bb: this.bb,
@@ -317,8 +334,7 @@ export class TableRoom {
       this.onHandEnd();
       return;
     }
-    const key = `${this.hand.handNo}:${this.hand.toAct}`;
-    if (resetTimer || key !== this.turnKey) this.startTurnTimer();
+    if (resetTimer || timerKey(this.hand) !== this.turnKey) this.startTurnTimer();
     this.broadcast();
   }
 
@@ -327,11 +343,13 @@ export class TableRoom {
     this.turnTimer = null;
     this.turnDeadline = 0;
     const h = this.hand;
-    this.turnKey = h ? `${h.handNo}:${h.toAct}` : '';
+    this.turnKey = h ? timerKey(h) : '';
+    if (h?.phase === 'decision') return this.startDecisionTimer(h);
     if (!h || h.phase !== 'betting' || h.toAct === null) return;
     const seatIdx = h.toAct;
     const handNo = h.handNo;
     this.turnDeadline = Date.now() + ACTION_TIMEOUT_MS;
+    this.turnTotal = ACTION_TIMEOUT_MS;
     this.turnTimer = setTimeout(() => {
       this.turnTimer = null;
       if (!this.hand || this.hand.handNo !== handNo || this.hand.toAct !== seatIdx) return;
@@ -339,6 +357,21 @@ export class TableRoom {
       if (seat && ++seat.timeouts >= MAX_TIMEOUTS) seat.sittingOut = true;
       this.apply(timeoutAction(this.hand, seatIdx), true);
     }, ACTION_TIMEOUT_MS);
+  }
+
+  /** One shared clock for a decision phase; whoever hasn't decided when it runs out gets the auto choice. */
+  private startDecisionTimer(h: HandState) {
+    const ms = currentDecisionPhase(h)!.timeoutMs;
+    const key = this.turnKey;
+    this.turnDeadline = Date.now() + ms;
+    this.turnTotal = ms;
+    this.turnTimer = setTimeout(() => {
+      this.turnTimer = null;
+      let s = this.hand;
+      if (!s || timerKey(s) !== key) return;
+      while (s.phase === 'decision' && timerKey(s) === key) s = timeoutAction(s, s.decision!.pending[0]).state;
+      this.apply({ state: s, events: [] }, true);
+    }, ms);
   }
 
   private onHandEnd() {
@@ -358,8 +391,9 @@ export class TableRoom {
     this.deps.store
       .recordHand({
         tableCode: this.code,
+        mode: this.mode,
         handNo: h.handNo,
-        board: h.boards[0],
+        board: h.boards.flat(),
         pot: h.players.reduce((a, p) => a + p.total, 0),
         winners: Object.entries(result.payouts).map(([seat, amount]) => {
           const p = h.players.find((x) => x.seat === Number(seat))!;
@@ -417,6 +451,10 @@ export class TableRoom {
   broadcast() {
     for (const s of this.clients.values()) s.emit('table:state', this.view((s.data.user as Profile).id));
   }
+}
+
+function timerKey(h: HandState): string {
+  return h.phase === 'decision' ? `${h.handNo}:d:${h.decision!.hook}:${h.decision!.phaseIndex}` : `${h.handNo}:${h.toAct}`;
 }
 
 export function toErrorCode(e: unknown): string {

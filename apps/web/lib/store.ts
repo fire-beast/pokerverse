@@ -4,16 +4,23 @@ import { useEffect, useSyncExternalStore } from 'react';
 import type { Profile } from '@pokerverse/shared';
 import { getSocket, getToken, request } from './client';
 
+export const FELTS = ['green', 'blue', 'crimson', 'purple'] as const;
+export type Felt = (typeof FELTS)[number];
+
 interface AppState {
   profile: Profile | null;
   chips: number | null;
   seatedAt: string | null;
   fourColor: boolean;
+  muted: boolean;
+  felt: Felt;
   connected: boolean;
   toast: { id: number; text: string } | null;
 }
 
-let state: AppState = { profile: null, chips: null, seatedAt: null, fourColor: false, connected: false, toast: null };
+let state: AppState = {
+  profile: null, chips: null, seatedAt: null, fourColor: false, muted: false, felt: 'green', connected: false, toast: null,
+};
 const listeners = new Set<() => void>();
 
 export function setState(patch: Partial<AppState>) {
@@ -38,13 +45,27 @@ export function toast(text: string) {
   toastTimer = setTimeout(() => setState({ toast: null }), 2600);
 }
 
-export function setFourColor(on: boolean) {
-  setState({ fourColor: on });
+function remember(key: string, value: string) {
   try {
-    localStorage.setItem('pv_four_color', on ? '1' : '0');
+    localStorage.setItem(key, value);
   } catch {
     /* ignore */
   }
+}
+
+export function setFourColor(on: boolean) {
+  setState({ fourColor: on });
+  remember('pv_four_color', on ? '1' : '0');
+}
+
+export function setMuted(on: boolean) {
+  setState({ muted: on });
+  remember('pv_muted', on ? '1' : '0');
+}
+
+export function setFelt(felt: Felt) {
+  setState({ felt });
+  remember('pv_felt', felt);
 }
 
 export async function refreshMe() {
@@ -59,7 +80,12 @@ export function useSession() {
     if (wired || !getToken()) return;
     wired = true;
     try {
-      setState({ fourColor: localStorage.getItem('pv_four_color') === '1' });
+      const felt = localStorage.getItem('pv_felt') as Felt | null;
+      setState({
+        fourColor: localStorage.getItem('pv_four_color') === '1',
+        muted: localStorage.getItem('pv_muted') === '1',
+        felt: felt && FELTS.includes(felt) ? felt : 'green',
+      });
     } catch {
       /* ignore */
     }

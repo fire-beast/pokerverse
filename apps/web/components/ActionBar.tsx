@@ -57,8 +57,12 @@ export function ActionBar(props: {
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 16 }}
-            className="glass flex flex-col gap-3 rounded-2xl p-3"
+            className="panel flex flex-col gap-3 rounded-2xl p-3"
           >
+            <div className="flex items-baseline justify-between px-1">
+              <span className="text-xs font-semibold uppercase tracking-widest text-white/50">{raiseVerb} to</span>
+              <span className="text-gold-gradient text-2xl font-black tabular-nums">{chips(amount)}</span>
+            </div>
             <div className="grid grid-cols-4 gap-2">
               {[
                 ['Min', legal.minRaiseTo],
@@ -69,7 +73,7 @@ export function ActionBar(props: {
                 <button
                   key={label as string}
                   onClick={() => setAmount(v as number)}
-                  className={`rounded-xl py-2 text-sm font-bold ${amount === v ? 'bg-gold-400 text-navy-950' : 'bg-white/10'}`}
+                  className={`rounded-xl py-2 text-sm font-bold transition ${amount === v ? 'bg-gold-400 text-navy-950 shadow-glow' : 'bg-white/10 hover:bg-white/15'}`}
                 >
                   {label}
                 </button>
@@ -95,21 +99,24 @@ export function ActionBar(props: {
       </AnimatePresence>
 
       <div className="grid grid-cols-3 gap-2">
-        <button onClick={fold} className="btn rounded-2xl bg-gradient-to-b from-rose-500 to-rose-700 py-4 text-base shadow-lg sm:text-lg">
+        <button onClick={fold} className="btn-action bg-gradient-to-b from-rose-500 to-rose-800">
           Fold
         </button>
-        <button onClick={checkCall} className="btn rounded-2xl bg-gradient-to-b from-sky-500 to-sky-700 px-2 py-4 text-base shadow-lg sm:text-lg">
+        <button
+          onClick={checkCall}
+          className={`btn-action px-2 ${legal.canCheck ? 'bg-gradient-to-b from-emerald-500 to-emerald-800' : 'bg-gradient-to-b from-sky-500 to-sky-800'}`}
+        >
           <span className="truncate">{callLabel}</span>
         </button>
         {legal.canRaise ? (
           raising ? (
-            <button onClick={() => raise(amount)} className="btn-gold px-2 py-4 text-base sm:text-lg">
+            <button onClick={() => raise(amount)} className="btn-action bg-gradient-to-b from-gold-300 to-gold-600 px-2 text-navy-950">
               <span className="truncate">{amount >= allInTo ? 'All-in' : raiseVerb} {chips(amount)}</span>
             </button>
           ) : (
             <button
               onClick={() => (fixedAmount ? raise(legal.maxRaiseTo) : (setAmount(legal.minRaiseTo), setRaising(true)))}
-              className="btn-gold px-2 py-4 text-base sm:text-lg"
+              className="btn-action bg-gradient-to-b from-gold-300 to-gold-600 px-2 text-navy-950"
             >
               <span className="truncate">{fixedAmount ? `All-in ${chips(legal.maxRaiseTo)}` : `${raiseVerb}…`}</span>
             </button>

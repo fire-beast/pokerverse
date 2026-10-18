@@ -1,9 +1,10 @@
 /**
  * End-to-end smoke test: 3 guests connect over real sockets, sit at a private
- * table and play hands with random legal actions. Checks that no client ever
+ * table and play hands with random legal actions, once per game mode. Checks that no client ever
  * receives another player's hidden cards and that chips are conserved.
  *
  *   pnpm --filter @pokerverse/server smoke            (server must be running)
+ *   MODE=pineapple pnpm --filter @pokerverse/server smoke
  *   SERVER_URL=https://... pnpm --filter @pokerverse/server smoke
  */
 import { io, type Socket } from 'socket.io-client';
@@ -11,6 +12,7 @@ import type { Ack, Profile, TableView } from '@pokerverse/shared';
 
 const URL = process.env.SERVER_URL ?? 'http://localhost:4000';
 const HANDS = Number(process.env.HANDS ?? 6);
+const MODES = process.env.MODE ? [process.env.MODE] : ['holdem', 'pineapple', 'three-lines'];
 
 async function guest(name: string) {
   const res = await fetch(`${URL}/api/guest`, {
@@ -31,17 +33,18 @@ function call<T>(s: Socket, event: string, payload?: unknown): Promise<T> {
   });
 }
 
-async function main() {
+async function run(mode: string) {
   const players = await Promise.all(['Alice', 'Bob', 'Carol'].map(guest));
   const sockets = players.map((p) => io(URL, { auth: { token: p.token }, transports: ['websocket'] }));
   await Promise.all(sockets.map((s) => new Promise<void>((r) => s.on('connect', () => r()))));
 
-  const { code } = await call<{ code: string }>(sockets[0], 'table:create', { stakes: '10/20', maxSeats: 6 });
-  console.log('table', code);
+  const { code } = await call<{ code: string }>(sockets[0], 'table:create', { mode, stakes: '10/20', maxSeats: 6 });
+  console.log(`[${mode}] table`, code);
 
   const views: (TableView | null)[] = [null, null, null];
   let maxHandSeen = 0;
   let violations = 0;
+  const decided = new Set<string>();
 
   sockets.forEach((s, i) => {
     s.on('table:state', (v: TableView) => {
@@ -54,6 +57,16 @@ async function main() {
         if (p.seat === v.mySeat) continue;
         const shown = h.result?.shown[p.seat];
         if (!shown && p.cards.some((c) => c !== null)) violations++;
+      }
+      // Discard / arrange lines when asked (once per phase).
+      const key = `${h.handNo}:${h.decisionId}:${h.boards[0].length}`;
+      if (h.decisionId && h.decisionPending?.includes(v.mySeat!) && !decided.has(`${i}:${key}`)) {
+        decided.add(`${i}:${key}`);
+        const mine = h.players.find((p) => p.seat === v.mySeat)!.cards;
+        const payload = h.decisionId === 'arrange' ? [...mine].reverse() : mine[mine.length - 1];
+        setTimeout(() => {
+          call(s, 'table:decide', { code, handNo: h.handNo, payload }).catch((e) => console.log('decide err', e.message));
+        }, 50);
       }
       // Act when it's my turn.
       if (h.legal && h.toAct === v.mySeat) {
@@ -93,6 +106,10 @@ async function main() {
   sockets.forEach((s) => s.close());
   if (violations) throw new Error('hidden cards leaked!');
   if (total !== 30_000) throw new Error(`chips not conserved: ${total}`);
+}
+
+async function main() {
+  for (const mode of MODES) await run(mode);
   console.log('SMOKE TEST PASSED');
 }
 

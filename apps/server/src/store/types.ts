@@ -8,6 +8,7 @@ export class StoreError extends Error {
 
 export interface HandRecord {
   tableCode: string;
+  mode: string;
   handNo: number;
   board: string[];
   pot: number;

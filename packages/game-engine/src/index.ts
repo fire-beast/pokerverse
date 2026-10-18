@@ -7,3 +7,5 @@ export * from './engine';
 export * from './view';
 export * from './variants/types';
 export { holdem, awardSingleBoard } from './variants/holdem';
+export { pineapple, suggestDiscard } from './variants/pineapple';
+export { threeLines, suggestLines, awardLines, LINES } from './variants/threeLines';

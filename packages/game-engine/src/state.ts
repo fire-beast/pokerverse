@@ -3,7 +3,13 @@ import type { EvaluatedHand } from './evaluator';
 
 export type StreetName = 'flop' | 'turn' | 'river';
 export type Street = 'preflop' | StreetName;
-export type PhaseHook = 'afterDeal' | `afterBetting:${Street}`;
+/**
+ * Where decision phases can run:
+ * - `afterDeal`: hole cards dealt, before preflop betting.
+ * - `dealt:<street>`: that street's cards are out, before its betting.
+ * - `afterBetting:<street>`: that street's betting is closed, before the next cards.
+ */
+export type PhaseHook = 'afterDeal' | `dealt:${StreetName}` | `afterBetting:${Street}`;
 
 export interface EnginePlayer {
   seat: number;
@@ -30,6 +36,10 @@ export interface PotResult {
   winners: number[];
   shares: Record<number, number>;
   handName: string | null;
+  /** Multi-board variants: winner seats of each board/line. */
+  lineWinners?: number[][];
+  /** Multi-board variants: seat -> lines won (ties split, e.g. 1.5). */
+  points?: Record<number, number>;
 }
 
 export interface ShownHand {

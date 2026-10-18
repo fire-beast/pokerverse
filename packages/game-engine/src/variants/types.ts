@@ -34,6 +34,8 @@ export interface PotAward {
   shares: Map<number, number>;
   winners: number[];
   handName: string | null;
+  lineWinners?: number[][];
+  points?: Record<number, number>;
 }
 
 export interface GameVariant {
@@ -44,6 +46,8 @@ export interface GameVariant {
   minPlayers: number;
   maxPlayers: number;
   betting: 'no-limit' | 'pot-limit';
+  /** Burn a card before each street on each board (default true). */
+  burn?: boolean;
   streets: StreetDef[];
   /** Decision phases to run at a hook point, in order. Empty = none. */
   phasesAt(hook: PhaseHook): DecisionPhase[];

@@ -1,9 +1,15 @@
 # ♠ PokerVerse
 
-Real-time multiplayer Texas Hold'em for you and your friends, on phones and laptops. Play chips only, with no real money and nothing to buy. The hosting setup below uses free tiers only.
+Real-time multiplayer poker for you and your friends, on phones and laptops. Three games:
+
+- **Texas Hold'em**: 2 hole cards, 1 board.
+- **Pineapple**: 5 hole cards. Discard 1 right after the flop, the turn and the river are dealt (before that street's betting), then it's Hold'em with your last 2.
+- **3 Lines**: 6 hole cards, split into 3 two-card lines before the flop. Three boards run together (3 flops, 3 turns, 3 rivers). Line N plays as Hold'em on board N. Win the most lines to take the pot; a tied line splits its point, and equal points split the pot.
+ Play chips only, with no real money and nothing to buy. The hosting setup below uses free tiers only.
 
 - Guest sign-in only: pick a nickname and an emoji. You start with 10,000 chips, plus a free refill when you drop below 500.
-- Public tables, Quick Play, and private tables with a 6-character code or invite link.
+- Public tables for every game, Quick Play per game, and private tables (pick the game) with a 6-character code or invite link.
+- Animated table with dealing, chip piles, a win burst, synthesized sound effects (no audio files), 4 felt colours and a 4-colour deck option.
 - 2–6 players, No-Limit, side pots, a 20s action timer, 60s reconnect protection, and chat.
 - The server is authoritative: a browser only ever receives its own hole cards.
 
@@ -49,13 +55,13 @@ A hand starts automatically once 2 or more players are seated. Things to try:
 
 **Phones on your Wi-Fi:** find your PC's local IP (`ipconfig` → IPv4, e.g. `192.168.1.20`) and open `http://192.168.1.20:3000` on the phone. Allow Node through the Windows Firewall if prompted.
 
-**Testing alone:** fill a table with bots. These are a dev tool only and are never used in production.
+**Testing alone:** fill a table with bots (they also discard and set lines). These are a dev tool only and are never used in production.
 
 ```bash
 pnpm --filter @pokerverse/server bots <TABLE_CODE> 3
 ```
 
-**End-to-end check** (with `pnpm dev` running): 3 scripted players play several hands. The test checks that no hidden cards leak and that chips are conserved.
+**End-to-end check** (with `pnpm dev` running): 3 scripted players play several hands of each game. The test checks that no hidden cards leak and that chips are conserved. Add `MODE=pineapple` (or `holdem`, `three-lines`) to run one game only.
 
 ```bash
 pnpm --filter @pokerverse/server smoke

@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { MAX_SEATS, MIN_BUYIN_BB, STAKES, type StakesId } from '@pokerverse/shared';
+import { GAME_MODE_IDS, GAME_MODES, MAX_SEATS, MIN_BUYIN_BB, STAKES, type GameModeId, type StakesId } from '@pokerverse/shared';
 import type { Server } from 'socket.io';
 import type { Store } from '../store';
 import { GameError, TableRoom } from './TableRoom';
@@ -8,10 +8,14 @@ const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/1/I
 const PRIVATE_IDLE_MS = 10 * 60_000;
 const PUBLIC_IDLE_MS = 2 * 60_000;
 
-const PERMANENT: { name: string; stakes: StakesId }[] = [
-  { name: 'Emerald Lounge', stakes: '10/20' },
-  { name: 'Golden Room', stakes: '50/100' },
-  { name: 'High Rollers', stakes: '100/200' },
+const PERMANENT: { name: string; mode: GameModeId; stakes: StakesId }[] = [
+  { name: 'Emerald Lounge', mode: 'holdem', stakes: '10/20' },
+  { name: 'Golden Room', mode: 'holdem', stakes: '50/100' },
+  { name: 'High Rollers', mode: 'holdem', stakes: '100/200' },
+  { name: 'Pineapple Grove', mode: 'pineapple', stakes: '10/20' },
+  { name: 'Pineapple Express', mode: 'pineapple', stakes: '50/100' },
+  { name: 'Triple Threat', mode: 'three-lines', stakes: '10/20' },
+  { name: 'Three Kings', mode: 'three-lines', stakes: '50/100' },
 ];
 
 export class TableManager {
@@ -32,12 +36,16 @@ export class TableManager {
     }
   }
 
-  create(opts: { name?: string; stakes: StakesId; maxSeats: number; isPrivate: boolean; permanent?: boolean }): TableRoom {
+  create(opts: {
+    name?: string; mode: GameModeId; stakes: StakesId; maxSeats: number; isPrivate: boolean; permanent?: boolean;
+  }): TableRoom {
     const code = this.newCode();
+    const short = GAME_MODES[opts.mode].short;
     const room = new TableRoom(
       {
         code,
-        name: opts.name ?? (opts.isPrivate ? `Private ${code}` : `Table ${++this.publicCounter + PERMANENT.length}`),
+        name: opts.name ?? (opts.isPrivate ? `Private ${short}` : `${short} Table ${++this.publicCounter}`),
+        mode: opts.mode,
         stakes: opts.stakes,
         maxSeats: opts.maxSeats,
         isPrivate: opts.isPrivate,
@@ -70,18 +78,18 @@ export class TableManager {
     return [...this.rooms.values()]
       .filter((r) => !r.isPrivate)
       .map((r) => r.summary())
-      .sort((a, b) => a.bb - b.bb || b.players - a.players);
+      .sort((a, b) => GAME_MODE_IDS.indexOf(a.mode) - GAME_MODE_IDS.indexOf(b.mode) || a.bb - b.bb || b.players - a.players);
   }
 
   /** Best public table with a free seat the player can afford; creates one if none. */
-  quickPlay(balance: number): string {
+  quickPlay(balance: number, mode: GameModeId): string {
     const affordable = (bb: number) => balance >= MIN_BUYIN_BB * bb;
     const candidates = [...this.rooms.values()]
-      .filter((r) => !r.isPrivate && r.seatedCount < r.maxSeats && affordable(r.bb))
+      .filter((r) => !r.isPrivate && r.mode === mode && r.seatedCount < r.maxSeats && affordable(r.bb))
       .sort((a, b) => b.seatedCount - a.seatedCount || a.bb - b.bb);
     if (candidates[0]) return candidates[0].code;
     if (!affordable(STAKES['10/20'].bb)) throw new GameError('insufficient_chips');
-    return this.create({ stakes: '10/20', maxSeats: MAX_SEATS, isPrivate: false }).code;
+    return this.create({ mode, stakes: '10/20', maxSeats: MAX_SEATS, isPrivate: false }).code;
   }
 
   notifyLobby() {

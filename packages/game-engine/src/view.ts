@@ -1,5 +1,5 @@
 import type { Card } from './cards';
-import { currentStreet, getVariant, legalActions } from './engine';
+import { currentDecisionPhase, currentStreet, getVariant, legalActions } from './engine';
 import type { HandState, LegalActions, Street } from './state';
 
 export interface PlayerView {
@@ -16,7 +16,13 @@ export interface PlayerView {
 
 export interface HandResultView {
   endedBy: 'fold' | 'showdown';
-  pots: { amount: number; winners: number[]; handName: string | null }[];
+  pots: {
+    amount: number;
+    winners: number[];
+    handName: string | null;
+    lineWinners?: number[][];
+    points?: Record<number, number>;
+  }[];
   payouts: Record<number, number>;
   shown: Record<number, { cards: Card[]; hands: { name: string; cards: Card[] }[] }>;
 }
@@ -37,6 +43,8 @@ export interface HandView {
   bb: number;
   players: PlayerView[];
   decisionPending: number[] | null;
+  /** Id of the running decision phase, e.g. "discard:flop" or "arrange". */
+  decisionId: string | null;
   result: HandResultView | null;
   /** Only for the viewer, only when it's their turn. */
   legal: LegalActions | null;
@@ -91,9 +99,13 @@ export function toView(s: HandState, viewerSeat: number | null): HandView {
     bb: s.bb,
     players,
     decisionPending: s.decision ? [...s.decision.pending] : null,
+    decisionId: currentDecisionPhase(s)?.id ?? null,
     result: s.result && {
       endedBy: s.result.endedBy,
-      pots: s.result.pots.map((p) => ({ amount: p.amount, winners: p.winners, handName: p.handName })),
+      pots: s.result.pots.map((p) => ({
+        amount: p.amount, winners: p.winners, handName: p.handName,
+        ...(p.lineWinners && { lineWinners: p.lineWinners, points: p.points }),
+      })),
       payouts: { ...s.result.payouts },
       shown: Object.fromEntries(
         Object.entries(s.result.shown).map(([seat, sh]) => [

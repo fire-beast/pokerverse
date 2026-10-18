@@ -38,6 +38,13 @@ These are choices made while building the MVP. Each one is marked with whether i
 - **Showdown:** every player still in the hand shows. Hands that end by folds reveal nothing.
 - **Odd chips** are dealt one at a time to winners in clockwise order starting left of the button.
 
+## Game modes (added)
+- **Pineapple** (`variants/pineapple.ts`): 5 hole cards; a discard phase runs on a new `dealt:<street>` hook, i.e. right after the flop, turn and river cards fall and *before* that street's betting. All-in players still discard. Showdown is plain Hold'em with the last 2. Timeout discard keeps the best made Hold'em hand.
+- **3 Lines** (`variants/threeLines.ts`): 6 hole cards, split into 3 lines in an `arrange` phase before preflop betting (30s). The payload is the 6 cards in line order. Three boards; **no burn cards** (new `burn: false` variant option) because 6 × 6 + 3 × 5 = 51 cards. Each line is Hold'em on its own board. Line points are counted in 60ths so 2–6-way ties split exactly; most points takes the pot, equal points split it. Side pots are scored per pot among their eligible players.
+- **Decision phases are simultaneous** with one shared clock per phase (not per player); whoever hasn't chosen when it runs out gets the auto choice. Submitting doesn't restart the clock. Decision timeouts don't count towards being sat out.
+- Every table has one fixed mode. Permanent public tables: Hold'em at all three stakes, Pineapple and 3 Lines at 10/20 and 50/100.
+- `hands.variant` column records the mode; multi-board hands store all boards flattened.
+
 ## Server
 - **Socket.IO with an ack on every intent.** Every payload is validated with zod, and each socket is rate-limited with a token bucket (chat has its own, stricter bucket).
 - **Personalised snapshots:** each client gets a full `table:state` snapshot built by `toView(hand, seat)`, which strips the deck and other players' hidden cards. That's simpler and more robust than event diffs, and it makes reconnects trivial. Animations are driven by state changes on the client, so there's no separate event stream.
@@ -62,7 +69,9 @@ These are choices made while building the MVP. Each one is marked with whether i
   - The seat ring is rotated so your seat is always at the bottom centre.
   - Portrait screens get a vertical oval and landscape screens a horizontal one.
   - Opponents' cards sit beside their avatar so they don't collide with their bets.
-- **System font stack** with no web-font download, to keep it fast and free.
+- **Fonts:** Outfit (UI) and Cinzel (logo/titles) via `next/font/google`, which self-hosts them at build time, so there are no runtime requests to Google. (Changed from the system font stack for a more polished look.)
+- **Sound:** synthesized with Web Audio (`lib/sound.ts`), driven by diffing table snapshots. No audio files. Mute is in the table menu.
+- **Discard / line choices** are made by tapping the cards at your seat; the footer shows the timer, an Auto/Suggest button (the same helper the server uses on timeout) and Confirm. 3 Lines starts from the suggested split.
 - **Without `NEXT_PUBLIC_SERVER_URL`,** the web app connects to `<same host>:4000`, so phones on the same Wi-Fi work with no config.
 
 ## Dev tools (not part of the product)
