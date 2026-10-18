@@ -1,0 +1,83 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body {
+  background: #050816;
+  color: #f1f3ff;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+body {
+  min-height: 100dvh;
+  background:
+    radial-gradient(1200px 600px at 50% -10%, rgba(80, 60, 200, 0.35), transparent 60%),
+    radial-gradient(800px 500px at 100% 100%, rgba(16, 165, 102, 0.12), transparent 60%),
+    radial-gradient(700px 500px at 0% 90%, rgba(229, 172, 31, 0.08), transparent 60%),
+    #050816;
+  background-attachment: fixed;
+}
+
+@layer components {
+  .glass {
+    @apply border border-white/10 bg-white/[0.06] backdrop-blur-md;
+  }
+  .btn {
+    @apply inline-flex select-none items-center justify-center gap-2 rounded-2xl px-5 py-3 font-bold transition active:scale-95 disabled:pointer-events-none disabled:opacity-40;
+  }
+  .btn-gold {
+    @apply btn bg-gradient-to-b from-gold-300 to-gold-500 text-navy-950 shadow-glow hover:brightness-110;
+  }
+  .btn-ghost {
+    @apply btn glass text-white hover:bg-white/10;
+  }
+  .input {
+    @apply w-full rounded-xl border border-white/15 bg-navy-950/60 px-4 py-3 text-lg outline-none placeholder:text-white/30 focus:border-gold-400;
+  }
+  .text-gold-gradient {
+    @apply bg-gradient-to-b from-gold-200 via-gold-400 to-gold-600 bg-clip-text text-transparent;
+  }
+}
+
+/* Range slider */
+input[type='range'].slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 10px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #e5ac1f var(--fill, 0%), rgba(255, 255, 255, 0.15) var(--fill, 0%));
+}
+input[type='range'].slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: radial-gradient(circle at 35% 35%, #fff1c2, #e5ac1f);
+  border: 3px solid #050816;
+  box-shadow: 0 0 12px rgba(248, 201, 74, 0.8);
+}
+input[type='range'].slider::-moz-range-thumb {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: #f8c94a;
+  border: 3px solid #050816;
+}
+
+.card-back {
+  background:
+    repeating-linear-gradient(45deg, rgba(248, 201, 74, 0.25) 0 2px, transparent 2px 7px),
+    repeating-linear-gradient(-45deg, rgba(248, 201, 74, 0.25) 0 2px, transparent 2px 7px),
+    linear-gradient(135deg, #1a2660, #3b1d6e);
+}
+
+.backface-hidden {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}

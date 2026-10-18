@@ -1,0 +1,23 @@
+# Render Blueprint for the game server (free plan).
+# Render dashboard -> New -> Blueprint -> pick this repo.
+services:
+  - type: web
+    name: pokerverse-server
+    runtime: node
+    plan: free
+    buildCommand: npx -y pnpm@9.12.3 install --frozen-lockfile --prod=false && npx -y pnpm@9.12.3 --filter @pokerverse/server build
+    startCommand: node apps/server/dist/index.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: TOKEN_SECRET
+        generateValue: true
+      - key: WEB_ORIGIN
+        sync: false # e.g. https://pokerverse-yourname.vercel.app
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
