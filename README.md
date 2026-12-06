@@ -1,5 +1,7 @@
 # ♠ PokerVerse
 
+![PokerVerse table](docs/screenshots/table.png)
+
 A real-time multiplayer poker platform built for playing with friends. PokerVerse supports three poker variants, private and public tables, guest accounts, and a server-authoritative game engine.
 
 > **Play chips only.** PokerVerse does not support real-money gambling or chip purchases.
@@ -22,6 +24,12 @@ A real-time multiplayer poker platform built for playing with friends. PokerVers
 - **Table experience:** Animated dealing, chip piles, win effects, chat, four felt colours, and an optional four-colour deck.
 - **Fair information flow:** The server is authoritative; each browser receives only its own private hole cards.
 - **Development bots and smoke tests:** Test tables locally without needing multiple people.
+
+## Screenshots
+
+| Sign-in | Lobby | On a phone |
+|---|---|---|
+| ![Sign-in](docs/screenshots/landing.png) | ![Lobby](docs/screenshots/lobby.png) | ![Phone](docs/screenshots/mobile.png) |
 
 ## Architecture
 
@@ -130,7 +138,7 @@ Set Render's WEB_ORIGIN to the exact Vercel deployment URL and redeploy the serv
 
 ## Author
 
-**Jeet Shah** · [GitHub](https://github.com/fire-beast) · [LinkedIn](https://www.linkedin.com/in/jeet-shah-79565b454)
+**Jeet Shah** · [chesswithjeet.com](https://chesswithjeet.com) · [GitHub](https://github.com/fire-beast) · [LinkedIn](https://www.linkedin.com/in/jeet-shah-79565b454)
 
 ---
 
