@@ -12,6 +12,15 @@ export const metadata: Metadata = {
   description: "Texas Hold'em, Pineapple and 3 Lines with your friends: free play chips, real-time multiplayer.",
   appleWebApp: { capable: true, title: 'PokerVerse', statusBarStyle: 'black-translucent' },
   icons: { icon: '/icon.svg' },
+  metadataBase: new URL('https://pokerverse.vercel.app'),
+  openGraph: {
+    type: 'website',
+    url: '/',
+    title: 'PokerVerse: real-time multiplayer poker',
+    description: "Texas Hold'em, Pineapple and 3 Lines with your friends: free play chips, real-time multiplayer.",
+    images: [{ url: '/og.png', width: 1280, height: 640, alt: 'PokerVerse poker table' }],
+  },
+  twitter: { card: 'summary_large_image', images: ['/og.png'] },
 };
 
 export const viewport: Viewport = {
