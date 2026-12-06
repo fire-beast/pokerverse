@@ -1,131 +1,137 @@
 # ♠ PokerVerse
 
-Real-time multiplayer poker for you and your friends, on phones and laptops. Three games:
+A real-time multiplayer poker platform built for playing with friends. PokerVerse supports three poker variants, private and public tables, guest accounts, and a server-authoritative game engine.
 
-- **Texas Hold'em**: 2 hole cards, 1 board.
-- **Pineapple**: 5 hole cards. Discard 1 right after the flop, the turn and the river are dealt (before that street's betting), then it's Hold'em with your last 2.
-- **3 Lines**: 6 hole cards, split into 3 two-card lines before the flop. Three boards run together (3 flops, 3 turns, 3 rivers). Line N plays as Hold'em on board N. Win the most lines to take the pot; a tied line splits its point, and equal points split the pot.
- Play chips only, with no real money and nothing to buy. The hosting setup below uses free tiers only.
+> **Play chips only.** PokerVerse does not support real-money gambling or chip purchases.
 
-- Guest sign-in only: pick a nickname and an emoji. You start with 10,000 chips, plus a free refill when you drop below 500.
-- Public tables for every game, Quick Play per game, and private tables (pick the game) with a 6-character code or invite link.
-- Animated table with dealing, chip piles, a win burst, synthesized sound effects (no audio files), 4 felt colours and a 4-colour deck option.
-- 2–6 players, No-Limit, side pots, a 20s action timer, 60s reconnect protection, and chat.
-- The server is authoritative: a browser only ever receives its own hole cards.
+## Game modes
 
-```
-apps/web               Next.js + Tailwind + Framer Motion (the website)
-apps/server            Node + Socket.IO game server (tables live in memory)
-packages/game-engine   Pure TypeScript poker engine + Vitest tests
-packages/shared        Socket event contract, zod schemas, constants
-supabase/migrations    Postgres schema, RLS, atomic chip functions
-```
+| Mode | How it works |
+|---|---|
+| **Texas Hold'em** | Each player receives two hole cards and shares five community cards. |
+| **Pineapple** | Start with five hole cards and discard one after the flop before continuing with your best two. |
+| **3 Lines** | Arrange six hole cards into three two-card lines. Three boards are dealt simultaneously; the player winning the most lines takes the pot. |
 
-See [DECISIONS.md](DECISIONS.md) for the choices made and why.
+## Features
 
----
+- **Real-time multiplayer:** Play with 2–6 players at a table.
+- **Public and private tables:** Quick Play, public tables, or private rooms with a six-character code and invite link.
+- **Guest accounts:** Join with a nickname and emoji; each guest starts with 10,000 play chips.
+- **Poker mechanics:** No-Limit betting, side pots, all-in actions, and a 20-second action timer.
+- **Reconnect protection:** Return to your seat after a temporary disconnect (up to 60 seconds).
+- **Table experience:** Animated dealing, chip piles, win effects, chat, four felt colours, and an optional four-colour deck.
+- **Fair information flow:** The server is authoritative; each browser receives only its own private hole cards.
+- **Development bots and smoke tests:** Test tables locally without needing multiple people.
 
-## 1. Run locally
+## Architecture
 
-You need **Node 20+** and **pnpm** (`npm i -g pnpm`). For local dev you don't need Supabase, Docker or any account: the server saves data to `apps/server/data/dev-db.json`.
+This is a pnpm monorepo:
+
+| Path | Responsibility |
+|---|---|
+| apps/web | Next.js web application, styled with Tailwind CSS and animated with Framer Motion |
+| apps/server | Node.js + Socket.IO real-time game server |
+| packages/game-engine | Pure TypeScript poker rules and game logic, tested with Vitest |
+| packages/shared | Shared event contracts, Zod schemas, and constants |
+| supabase/migrations | PostgreSQL schema, row-level security, and atomic chip operations |
+
+Tables are held in server memory. Local development uses a JSON-backed data store; production uses Supabase for persistent account and chip data.
+
+## Run locally
+
+### Requirements
+
+- Node.js 20 or newer
+- pnpm 9.12.3
+
+Install dependencies and start the development servers:
 
 ```bash
 pnpm install
-pnpm test          # engine unit tests
-pnpm dev           # game server on :4000 + website on :3000
+pnpm test
+pnpm dev
 ```
 
-Open http://localhost:3000.
+Open http://localhost:3000. The web app runs on port 3000 and the game server on port 4000.
 
-### Test with 3 players on one computer
+No Supabase account or Docker setup is required for the local development flow; the server uses apps/server/data/dev-db.json.
 
-Each browser profile is a separate guest, because your guest account is stored in that browser's localStorage. **Two normal tabs of the same browser are the same player.** So use:
+### Test with multiple players
 
-1. **Window 1:** Chrome (normal). Go to http://localhost:3000, enter the name `Alice`, and click **Play as Guest**. Then click **Create private table** → 10/20, 6 seats → **Create table**. You're seated automatically. Click the table name at the top to copy the invite link.
-2. **Window 2:** a Chrome **Incognito** window (Ctrl+Shift+N). Paste the link, enter the name `Bob`, then tap an empty seat → **Sit down**.
-3. **Window 3:** a different browser (Edge or Firefox). Paste the link, enter the name `Carol`, and sit down.
+Each guest identity is stored in browser local storage. Use separate browser profiles (for example, a normal Chrome window, an Incognito window, and Firefox) to join the same private table as different players.
 
-A hand starts automatically once 2 or more players are seated. Things to try:
+1. Start PokerVerse and create a private table.
+2. Copy the invite link.
+3. Open the link in another browser profile and join with a different guest nickname.
+4. Seat at least two players to start a hand.
 
-- Fold, call, and raise using the slider and the Min / ½ Pot / Pot / All-in buttons.
-- Go all-in with short stacks to see side pots.
-- Refresh a window mid-hand. You come back with your cards.
-- Close a window for more than 60s. That player is folded and sat out.
-- Chat, and use ⋯ → **4-colour deck**.
+### Development bots
 
-**Phones on your Wi-Fi:** find your PC's local IP (`ipconfig` → IPv4, e.g. `192.168.1.20`) and open `http://192.168.1.20:3000` on the phone. Allow Node through the Windows Firewall if prompted.
-
-**Testing alone:** fill a table with bots (they also discard and set lines). These are a dev tool only and are never used in production.
+Fill a table with bots using:
 
 ```bash
 pnpm --filter @pokerverse/server bots <TABLE_CODE> 3
 ```
 
-**End-to-end check** (with `pnpm dev` running): 3 scripted players play several hands of each game. The test checks that no hidden cards leak and that chips are conserved. Add `MODE=pineapple` (or `holdem`, `three-lines`) to run one game only.
+Run the scripted end-to-end smoke test:
 
 ```bash
 pnpm --filter @pokerverse/server smoke
 ```
 
----
+The smoke test exercises the game modes and checks important properties such as hidden-card isolation and chip conservation. To run a single mode, set MODE=holdem, MODE=pineapple, or MODE=three-lines.
 
-## 2. Deploy for free
+## Production deployment
 
-| Part | Service | Free-tier notes |
-|---|---|---|
-| Database | Supabase (Free) | The project pauses after 7 days with no activity. Click **Restore** in the dashboard and your data is kept. |
-| Game server | Render (Free web service) | Sleeps after ~15 min without traffic. The first visit after that takes ~1 min to wake it up. |
-| Website | Vercel (Hobby) | Free for non-commercial projects. |
+PokerVerse is a full-stack, real-time application. **GitHub Pages alone cannot host it** because the Socket.IO game server and persistent database must run separately.
 
-None of these need a paid plan. Don't add a card or upgrade, and you won't be charged.
+The repository includes a Render Blueprint in render.yaml. The deployment architecture is:
 
-### Step 1: Supabase (database)
+| Component | Service |
+|---|---|
+| Web application | Vercel (Next.js) |
+| Real-time game server | Render (Node.js) |
+| Persistent data | Supabase (PostgreSQL) |
 
-1. Go to https://supabase.com → **New project** (Free plan). Pick any name, a strong DB password, and the region closest to your friends.
-2. In the project, open **SQL Editor** → **New query**. Paste the whole content of `supabase/migrations/20261013000000_init.sql` and click **Run**. It should say "Success. No rows returned".
-3. Go to **Project Settings → API** (or **API Keys**) and copy:
-   - the **Project URL** → this is `SUPABASE_URL`
-   - the **service_role** key (or the new **secret** key, `sb_secret_…`) → this is `SUPABASE_SERVICE_ROLE_KEY`. Keep it secret: it goes **only** into Render.
+### 1. Configure Supabase
 
-(If you use the Supabase CLI instead: `supabase link --project-ref <ref>` then `supabase db push`.)
+1. Create a Supabase project.
+2. Run the SQL migration in supabase/migrations/ using the Supabase SQL Editor (or link the project with the Supabase CLI and push migrations).
+3. Copy the project URL and service-role/secret key.
 
-### Step 2: Push the code to GitHub
+Keep the service-role key private. It belongs only in the server environment, never in browser-side code or a committed file.
 
-```bash
-git add -A && git commit -m "PokerVerse MVP"
-# create an empty repo on github.com, then:
-git remote add origin https://github.com/<you>/pokerverse.git
-git push -u origin main
-```
+### 2. Deploy the game server
 
-### Step 3: Render (game server)
+1. Create a new Blueprint in Render and select this repository.
+2. Render reads render.yaml to configure the Node.js service.
+3. Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.
+4. Set WEB_ORIGIN to the deployed web app's origin.
+5. Wait for deployment, then check the service's /health endpoint.
 
-1. https://render.com → sign in with GitHub → **New → Blueprint** → choose your repo. Render reads `render.yaml`.
-2. Fill in the env vars it asks for:
-   - `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` from Step 1
-   - `WEB_ORIGIN`: put `*` for now. You'll set the real Vercel URL in Step 5.
-   - `TOKEN_SECRET` is generated for you.
-3. **Apply**. When it's live, open `https://<your-service>.onrender.com/health`. You should see `{"ok":true,"store":"supabase"}`.
+### 3. Deploy the web app
 
-### Step 4: Vercel (website)
+1. Import the repository into Vercel.
+2. Set the project root directory to apps/web.
+3. Add NEXT_PUBLIC_SERVER_URL with the deployed Render server URL.
+4. Deploy the application.
 
-1. https://vercel.com → sign in with GitHub → **Add New → Project** → import the repo.
-2. Set **Root Directory** to `apps/web`. The framework is detected as Next.js.
-3. Add the environment variable `NEXT_PUBLIC_SERVER_URL` = `https://<your-service>.onrender.com`.
-4. **Deploy**. You'll get a URL like `https://pokerverse-xyz.vercel.app`.
+### 4. Configure the allowed web origin
 
-### Step 5: Lock it down
+Set Render's WEB_ORIGIN to the exact Vercel deployment URL and redeploy the server. This keeps the server's browser-origin configuration aligned with the web app.
 
-On Render, set `WEB_ORIGIN` to your Vercel URL (e.g. `https://pokerverse-xyz.vercel.app`) and save. The server redeploys. Then share the Vercel link with your friends.
+> Hosting providers and free-tier limits can change. Check their current plans and service behaviour before relying on a free deployment.
 
-### Updating later
+## Project notes
 
-`git push`. Vercel and Render redeploy automatically. On restart, the server returns every player's table chips to their balance, so nobody loses chips.
+- See DECISIONS.md for the design and implementation decisions.
+- See render.yaml for the server deployment blueprint.
+- See .env.example for the environment variable names used by the project.
+
+## Author
+
+**Jeet Shah** · [GitHub](https://github.com/fire-beast) · [LinkedIn](https://www.linkedin.com/in/jeet-shah-79565b454)
 
 ---
 
-## Troubleshooting
-
-- **"Connecting to the game server…" forever:** the Render server is waking up (wait ~1 min), or `NEXT_PUBLIC_SERVER_URL` / `WEB_ORIGIN` is wrong. Check `…onrender.com/health`.
-- **Supabase errors after a quiet week:** the free project was paused. Restore it in the Supabase dashboard.
-- **Lost my guest account:** guest accounts live in browser storage. Clearing site data or using a new browser creates a new guest.
+Built for good games, good company, and better poker nights. ♠
